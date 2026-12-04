@@ -32,8 +32,24 @@ void main() {
     specular_illum = vec3(0.0, 0.0, 0.0);
 
     // Pass vertex texcoord onto the fragment shader
-    model_uv = uv;
+    model_uv = uv * texture_scale;
+
+    vec4 world_position = world * vec4(position, 1.0);
+    mat3 world_normal_matrix = transpose(inverse(mat3(world)));
+    vec3 world_normal = normalize(world_normal_matrix * normal);
+
+    for (int i = 0; i < num_lights; i++) {
+        vec3 light_direction = normalize(light_positions[i] - world_position.xyz);
+        vec3 view_direction = normalize(camera_position - world_position.xyz);
+        vec3 reflect_direction = reflect(-light_direction, world_normal);
+
+        float diffuse = max(dot(world_normal, light_direction), 0.0);
+        float specular = pow(max(dot(reflect_direction, view_direction), 0.0), mat_shininess);
+
+        diffuse_illum += light_colors[i] * diffuse;
+        specular_illum += light_colors[i] * specular;
+    }
 
     // Transform and project vertex from 3D world-space to 2D screen-space
-    gl_Position = projection * view * world * vec4(position, 1.0);
+    gl_Position = projection * view * world_position;
 }

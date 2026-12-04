@@ -30,15 +30,27 @@ out vec3 diffuse_illum;
 out vec3 specular_illum;
 
 void main() {
-    // Get initial position of vertex (prior to height displacement)
-    vec4 world_pos = world * vec4(position, 1.0);
-
     // Pass diffuse and specular illumination onto the fragment shader
     diffuse_illum = vec3(0.0, 0.0, 0.0);
     specular_illum = vec3(0.0, 0.0, 0.0);
 
     // Pass vertex texcoord onto the fragment shader
-    model_uv = uv;
+    model_uv = uv * texture_scale;
+
+    vec4 world_pos = world * vec4(position, 1.0);
+
+    for (int i = 0; i < num_lights; i++) {
+        vec3 light_direction = normalize(light_positions[i] - world_pos.xyz);
+        vec3 view_direction = normalize(camera_position - world_pos.xyz);
+        vec3 world_normal = vec3(0.0, 1.0, 0.0);
+        vec3 reflect_direction = reflect(-light_direction, world_normal);
+
+        float diffuse = max(dot(world_normal, light_direction), 0.0);
+        float specular = pow(max(dot(reflect_direction, view_direction), 0.0), mat_shininess);
+
+        diffuse_illum += light_colors[i] * diffuse;
+        specular_illum += light_colors[i] * specular;
+    }
 
     // Transform and project vertex from 3D world-space to 2D screen-space
     gl_Position = projection * view * world_pos;
