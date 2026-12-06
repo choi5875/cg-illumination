@@ -193,7 +193,12 @@ onMounted(() => {
             <option v-for="i in data.renderer.scenes[data.renderer.active_scene].lights.length" :value="'light' + (i - 1)">Light {{ i - 1 }}</option>
         </select>
     </div>
-    <canvas id="renderCanvas" touch-action="none"></canvas>
+    <canvas
+    id="renderCanvas"
+    touch-action="none"
+    tabindex="0"
+    @keydown="data.renderer?.moveActiveLight($event.key)"
+    ></canvas>
 </template>
 
 <style scoped>

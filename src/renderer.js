@@ -7,6 +7,8 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 
 const BASE_URL = import.meta.env.BASE_URL || '/';
 
@@ -14,8 +16,8 @@ class Renderer {
     constructor(canvas, engine, material_callback, ground_mesh_callback) {
         this.canvas = canvas;
         this.engine = engine;
-        this.scenes = [
-            {
+        this.scenes = 
+            Array.from({length: 3}, () => ({
                 scene: new Scene(this.engine),
                 background_color: new Color4(0.1, 0.1, 0.1, 1.0),
                 materials: null,
@@ -25,8 +27,8 @@ class Renderer {
                 ambient: new Color3(0.2, 0.2, 0.2),
                 lights: [],
                 models: []
-            }
-        ];
+            }));
+        
         this.active_scene = 0;
         this.active_light = 0;
         this.shading_alg = 'gouraud';
@@ -36,6 +38,103 @@ class Renderer {
             scene.ground_mesh = ground_mesh_callback(scene.scene, scene.ground_subdivisions);
             this['createScene'+ idx](idx);
         });
+    }
+
+    createHexagonalPrism(name, scene) {
+        let positions = [];
+        let indices = [];
+        let normals = [];
+        let uvs = [];
+
+        let radius = 0.5;
+        let height = 1.0;
+
+        // Generate the top and bottom vertices
+        for (let i = 0; i < 6; i++) {
+            let angle = (i / 6) * 2 * Math.PI;
+
+            let x = radius * Math.cos(angle);
+            let z = radius * Math.sin(angle);
+
+            // Top vertex
+            positions.push(x, height / 2, z);
+
+            // Bottom vertex
+            positions.push(x, -height / 2, z);
+        }
+
+        // Generate triangles for each side
+        for (let i = 0; i < 6; i++) {
+            let top = i * 2;
+            let bottom = top + 1;
+            let next_top = ((i + 1) % 6) * 2;
+            let next_bottom = next_top + 1;
+
+            // Triangle 1
+            indices.push(top, next_top, bottom);
+
+            // Triangle 2
+            indices.push(bottom, next_bottom, next_top);
+        }
+
+        // Split each hexagonal cap into four triangles
+        for (let i = 1; i < 5; i++) {
+            let top = i * 2;
+            let next_top = (i + 1) * 2;
+            
+            indices.push(0, next_top, top); // Top faces up
+            indices.push(1, top + 1, next_top + 1); // Bottom faces down
+        }
+
+        let mesh_positions = [];
+        let mesh_indices = [];
+
+        for (let i = 0; i < indices.length; i += 3) {
+            let triangle = i / 3;
+            let corners = indices.slice(i, i + 3);
+            let points = corners.map(corner => {
+                let offset = corner * 3;
+                return new Vector3(
+                    positions[offset],
+                    positions[offset + 1],
+                    positions[offset + 2]
+                );
+        });
+
+        let edge1 = points[1].subtract(points[0]);
+        let edge2 = points[2].subtract(points[0]);
+        let normal = Vector3.Cross(edge1, edge2).normalize();
+
+        for (let j = 0; j < 3; j++) {
+            let point = points[j];
+            mesh_positions.push(point.x, point.y, point.z);
+            normals.push(normal.x, normal.y, normal.z);
+            mesh_indices.push(i + j);
+
+            if (triangle < 12) {
+                // Map each rectangular side across the texture
+                let side = Math.floor(triangle / 2);
+                let corner_on_ring = Math.floor(corners[j] / 2);
+                let u = corner_on_ring === side ? 0 : 1;
+                let v = corners[j] % 2 === 0 ? 1 : 0;
+                uvs.push(u, v);
+            }
+            else {
+                // Map each cap using its X and Z coordinates
+                uvs.push(0.5 + point.x / (2 * radius),
+                        0.5 + point.z / (2 * radius));
+            }
+        }
+    }
+
+    let prism = new Mesh(name, scene);
+    let vertexData = new VertexData();
+    vertexData.positions = mesh_positions;
+    vertexData.indices = mesh_indices;
+    vertexData.normals = normals;
+    vertexData.uvs = uvs;
+    vertexData.applyToMesh(prism, true);
+    return prism;
     }
 
     createScene0(scene_idx) {
@@ -109,6 +208,178 @@ class Renderer {
         box.material = materials['illum_' + this.shading_alg];
         current_scene.models.push(box);
 
+        let prism = this.createHexagonalPrism('hexagonalPrism', scene);
+        prism.position = new Vector3(0.0, 0.5, 4.5);
+
+        prism.metadata = {
+            mat_color: new Color3(0.65, 0.30, 0.85),
+            mat_texture: white_texture,
+            mat_specular: new Color3(0.5, 0.5, 0.5),
+            mat_shininess: 8,
+            texture_scale: new Vector2(1.0, 1.0)
+        };
+
+        prism.material = materials['illum_' + this.shading_alg];
+        current_scene.models.push(prism);
+
+        // Animation function - called before each frame gets rendered
+        scene.onBeforeRenderObservable.add(() => {
+            // update models and lights here (if needed)
+            // ...
+
+            // update uniforms in shader programs
+            this.updateShaderUniforms(scene_idx, materials['illum_' + this.shading_alg]);
+            this.updateShaderUniforms(scene_idx, materials['ground_' + this.shading_alg]);
+        });
+    }
+
+    createScene1(scene_idx) {
+        let current_scene = this.scenes[scene_idx];
+        let scene = current_scene.scene;
+        let materials = current_scene.materials;
+        let ground_mesh = current_scene.ground_mesh;
+
+        // Set scene-wide / environment values
+        scene.clearColor = current_scene.background_color;
+        scene.ambientColor = current_scene.ambient;
+        scene.useRightHandedSystem = true;
+
+        // Create camera
+        current_scene.camera = new UniversalCamera('camera', new Vector3(0.0, 1.8, 10.0), scene);
+        current_scene.camera.setTarget(new Vector3(0.0, 1.8, 0.0));
+        current_scene.camera.upVector = new Vector3(0.0, 1.0, 0.0);
+        current_scene.camera.attachControl(this.canvas, true);
+        current_scene.camera.fov = 35.0 * (Math.PI / 180);
+        current_scene.camera.minZ = 0.1;
+        current_scene.camera.maxZ = 100.0;
+
+        // Create point light sources
+        let light0 = new PointLight('light0', new Vector3(1.0, 1.0, 5.0), scene);
+        light0.diffuse = new Color3(1.0, 1.0, 1.0);
+        light0.specular = new Color3(1.0, 1.0, 1.0);
+        current_scene.lights.push(light0);
+
+        let light1 = new PointLight('light1', new Vector3(0.0, 3.0, 0.0), scene);
+        light1.diffuse = new Color3(1.0, 1.0, 1.0);
+        light1.specular = new Color3(1.0, 1.0, 1.0);
+        current_scene.lights.push(light1);
+
+        // Create ground mesh
+        let white_texture = RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene);
+        let ground_heightmap = new Texture(BASE_URL + 'heightmaps/default.png', scene);
+        ground_mesh.scaling = new Vector3(20.0, 1.0, 20.0);
+        ground_mesh.metadata = {
+            mat_color: new Color3(0.10, 0.65, 0.15),
+            mat_texture: white_texture,
+            mat_specular: new Color3(0.0, 0.0, 0.0),
+            mat_shininess: 1,
+            texture_scale: new Vector2(1.0, 1.0),
+            height_scalar: 1.0,
+            heightmap: ground_heightmap
+        }
+        ground_mesh.material = materials['ground_' + this.shading_alg];
+
+        let checker_texture = RawTexture.CreateRGBTexture(
+            new Uint8Array([
+                235, 235, 235,    45, 45, 45,
+                45,  45,  45,   235, 235, 235
+            ]),
+            2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE
+        );
+
+        let prism = this.createHexagonalPrism('hexagonalPrism', scene);
+        prism.position = new Vector3(0.0, 0.5, 4.5);
+
+        prism.metadata = {
+            mat_color: new Color3(0.65, 0.30, 0.85),
+            mat_texture: checker_texture,
+            mat_specular: new Color3(0.5, 0.5, 0.5),
+            mat_shininess: 8,
+            texture_scale: new Vector2(1.0, 1.0)
+        };
+
+        prism.material = materials['illum_' + this.shading_alg];
+        current_scene.models.push(prism);
+
+        // Animation function - called before each frame gets rendered
+        scene.onBeforeRenderObservable.add(() => {
+            // update models and lights here (if needed)
+            // ...
+
+            // update uniforms in shader programs
+            this.updateShaderUniforms(scene_idx, materials['illum_' + this.shading_alg]);
+            this.updateShaderUniforms(scene_idx, materials['ground_' + this.shading_alg]);
+        });
+    }
+
+    createScene2(scene_idx) {
+        let current_scene = this.scenes[scene_idx];
+        let scene = current_scene.scene;
+        let materials = current_scene.materials;
+        let ground_mesh = current_scene.ground_mesh;
+
+        // Set scene-wide / environment values
+        scene.clearColor = current_scene.background_color;
+        scene.ambientColor = current_scene.ambient;
+        scene.useRightHandedSystem = true;
+
+        // Create camera
+        current_scene.camera = new UniversalCamera('camera', new Vector3(0.0, 1.8, 10.0), scene);
+        current_scene.camera.setTarget(new Vector3(0.0, 1.8, 0.0));
+        current_scene.camera.upVector = new Vector3(0.0, 1.0, 0.0);
+        current_scene.camera.attachControl(this.canvas, true);
+        current_scene.camera.fov = 35.0 * (Math.PI / 180);
+        current_scene.camera.minZ = 0.1;
+        current_scene.camera.maxZ = 100.0;
+
+        // Create point light sources
+        let light0 = new PointLight('light0', new Vector3(1.0, 1.0, 5.0), scene);
+        light0.diffuse = new Color3(0.6, 0.8, 1.0);
+        light0.specular = new Color3(1.0, 1.0, 1.0);
+        current_scene.lights.push(light0);
+
+        let light1 = new PointLight('light1', new Vector3(0.0, 3.0, 0.0), scene);
+        light1.diffuse = new Color3(1.0, 1.0, 1.0);
+        light1.specular = new Color3(1.0, 1.0, 1.0);
+        current_scene.lights.push(light1);
+
+        // Create ground mesh
+        let white_texture = RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene);
+        let ground_heightmap = new Texture(BASE_URL + 'heightmaps/default.png', scene);
+        ground_mesh.scaling = new Vector3(20.0, 1.0, 20.0);
+        ground_mesh.metadata = {
+            mat_color: new Color3(0.10, 0.65, 0.15),
+            mat_texture: white_texture,
+            mat_specular: new Color3(0.0, 0.0, 0.0),
+            mat_shininess: 1,
+            texture_scale: new Vector2(1.0, 1.0),
+            height_scalar: 1.0,
+            heightmap: ground_heightmap
+        }
+        ground_mesh.material = materials['ground_' + this.shading_alg];
+
+        let checker_texture = RawTexture.CreateRGBTexture(
+            new Uint8Array([
+                235, 235, 235,    45, 45, 45,
+                45,  45,  45,   235, 235, 235
+            ]),
+            2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE
+        );
+
+        let prism = this.createHexagonalPrism('hexagonalPrism', scene);
+        prism.position = new Vector3(0.0, 0.5, 4.5);
+        prism.scaling = new Vector3(1.5, 1.0, 0.6);
+
+        prism.metadata = {
+            mat_color: new Color3(1.0, 1.0, 1.0),
+            mat_texture: checker_texture,
+            mat_specular: new Color3(0.5, 0.5, 0.5),
+            mat_shininess: 8,
+            texture_scale: new Vector2(1.0, 1.0)
+        };
+
+        prism.material = materials['illum_' + this.shading_alg];
+        current_scene.models.push(prism);
 
         // Animation function - called before each frame gets rendered
         scene.onBeforeRenderObservable.add(() => {
@@ -168,6 +439,21 @@ class Renderer {
     setActiveLight(idx) {
         console.log(idx);
         this.active_light = idx;
+    }
+
+    moveActiveLight(key) {
+        const light = this.scenes[this.active_scene].lights[this.active_light];
+        if (!light) return;
+
+        const step = 0.15;
+        switch (key.toLowerCase()) {
+            case 'a': light.position.x -= step; break;
+            case 'd': light.position.x += step; break;
+            case 'f': light.position.y -= step; break;
+            case 'r': light.position.y += step; break;
+            case 'w': light.position.z -= step; break;
+            case 's': light.position.z += step; break;
+        }
     }
 }
 
