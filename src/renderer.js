@@ -74,7 +74,7 @@ class Renderer {
             indices.push(top, next_top, bottom);
 
             // Triangle 2
-            indices.push(bottom, next_bottom, next_top);
+            indices.push(bottom, next_top, next_bottom);
         }
 
         // Split each hexagonal cap into four triangles

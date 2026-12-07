@@ -37,7 +37,22 @@ void main() {
     // Pass vertex texcoord onto the fragment shader
     model_uv = uv * texture_scale;
 
-    vec4 world_pos = world * vec4(position, 1.0);
+    float height = texture(heightmap, uv).r;
+    vec3 displaced_position = position;
+    displaced_position.y += height * height_scalar;
+    vec4 world_pos = world * vec4(displaced_position, 1.0);
+
+    vec2 texel = 1.0 / vec2(textureSize(heightmap, 0));
+    float left = texture(heightmap, uv - vec2(texel.x, 0.0)).r;
+    float right = texture(heightmap, uv + vec2(texel.x, 0.0)).r;
+    float back = texture(heightmap, uv - vec2(0.0, texel.y)).r;
+    float front = texture(heightmap, uv + vec2(0.0, texel.y)).r;
+    
+    // Slope is the change in height divided by the distance across the ground.
+    float slope_x = (right - left) * height_scalar / (2.0 * texel.x * ground_size.x);
+    float slope_z = (front - back) * height_scalar / (2.0 * texel.y * ground_size.y);
+
+    vec3 world_normal = normalize(vec3(-slope_x, 1.0, -slope_z));
 
     for (int i = 0; i < 8; i++) {
         if (i >= num_lights) {
@@ -46,7 +61,6 @@ void main() {
 
         vec3 light_direction = normalize(light_positions[i] - world_pos.xyz);
         vec3 view_direction = normalize(camera_position - world_pos.xyz);
-        vec3 world_normal = vec3(0.0, 1.0, 0.0);
         vec3 reflect_direction = reflect(-light_direction, world_normal);
 
         float diffuse = max(dot(world_normal, light_direction), 0.0);

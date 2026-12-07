@@ -186,7 +186,7 @@ onMounted(() => {
             <option value="phong">Phong</option>
         </select>
         <label for="heightScale">Heighmap Scale: </label>
-        <input id="heightScale" type="range" value="10" min="1" max="50" style="width: 8rem;" @input="updateHeightScale" />
+        <input id="heightScale" type="range" value="10" min="0" max="50" style="width: 8rem;" @input="updateHeightScale" />
         <label class="spaceRight" style="margin-left: 0.5rem;">{{ data.height_scale.toFixed(1) }}</label>
         <label for="lightIdx">Light: </label>
         <select v-if="data.renderer !== null" id="lightIdx" @change="selectLightIdx">
