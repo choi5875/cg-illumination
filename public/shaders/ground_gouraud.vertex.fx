@@ -39,7 +39,11 @@ void main() {
 
     vec4 world_pos = world * vec4(position, 1.0);
 
-    for (int i = 0; i < num_lights; i++) {
+    for (int i = 0; i < 8; i++) {
+        if (i >= num_lights) {
+            break;
+        }
+
         vec3 light_direction = normalize(light_positions[i] - world_pos.xyz);
         vec3 view_direction = normalize(camera_position - world_pos.xyz);
         vec3 world_normal = vec3(0.0, 1.0, 0.0);

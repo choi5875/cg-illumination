@@ -38,7 +38,11 @@ void main() {
     mat3 world_normal_matrix = transpose(inverse(mat3(world)));
     vec3 world_normal = normalize(world_normal_matrix * normal);
 
-    for (int i = 0; i < num_lights; i++) {
+    for (int i = 0; i < 8; i++) {
+        if (i >= num_lights) {
+            break;
+        }
+
         vec3 light_direction = normalize(light_positions[i] - world_position.xyz);
         vec3 view_direction = normalize(camera_position - world_position.xyz);
         vec3 reflect_direction = reflect(-light_direction, world_normal);

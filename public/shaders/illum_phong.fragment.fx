@@ -32,7 +32,11 @@ void main() {
     vec3 diffuse_illum = vec3(0.0);
     vec3 specular_illum = vec3(0.0);
 
-    for (int i = 0; i < num_lights; i++) {
+    for (int i = 0; i < 8; i++) {
+        if (i >= num_lights) {
+            break;
+        }
+
         vec3 light_direction = normalize(light_positions[i] - model_position);
         vec3 reflect_direction = reflect(-light_direction, normal);
 
